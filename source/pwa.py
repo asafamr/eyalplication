@@ -16,9 +16,9 @@ s=s.replace('</body>',"<script>if('serviceWorker' in navigator)navigator.service
 open('pwa/index.html','w').write(s)
 json.dump({"name":"אייל האביר","short_name":"אייל האביר","lang":"he","dir":"rtl","id":"./","start_url":"./","scope":"./","display":"fullscreen","display_override":["fullscreen","standalone"],"orientation":"any","background_color":"#5fb545","theme_color":"#5fb545","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]},open('pwa/manifest.webmanifest','w'),ensure_ascii=False,indent=1)
 open('pwa/sw.js','w').write('''// Keeps the game playable offline. Fresh copy first, saved copy when there is no network.
-const C='eyal-v1',F=['./','index.html','manifest.webmanifest','fredoka-hebrew.woff2','fredoka-latin.woff2','icon-192.png','icon-512.png'];
+const C='eyal-knight-v1',F=['./','index.html','manifest.webmanifest','fredoka-hebrew.woff2','fredoka-latin.woff2','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('eyal-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('eyal-knight-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||!e.request.url.startsWith(self.registration.scope))return;e.respondWith(fetch(e.request).then(r=>{if(r.ok){const k=r.clone();e.waitUntil(caches.open(C).then(c=>c.put(e.request,k)))}return r}).catch(()=>caches.match(e.request,{ignoreSearch:true})))});
 ''')
 rays=''.join('<path d="M256,270L%.0f,%.0fL%.0f,%.0fZ" fill="#5a8bff"/>'%(256+500*math.cos(k*math.pi/6),270+500*math.sin(k*math.pi/6),256+500*math.cos(k*math.pi/6+.26),270+500*math.sin(k*math.pi/6+.26)) for k in range(12))
