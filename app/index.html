@@ -75,6 +75,7 @@ svg{display:block;overflow:visible}
 .tall #title .mo{left:calc(var(--u)*2);bottom:calc(27% + var(--u)*2)}
 .tall #title .go{left:50%;transform:translateX(-50%);bottom:calc(var(--u)*13)}
 .tall #title .new{left:50%;transform:translateX(-50%);bottom:calc(var(--u)*3.5)}
+.inst{top:calc(var(--u)*1.5);left:calc(var(--u)*1.5)}.wide .inst{min-height:calc(var(--u)*6)}[hidden]{display:none!important}
 /* map */
 .node{left:var(--lx);top:var(--ly);transform:translate(-50%,-50%);display:grid;justify-items:center}
 .tall .node{left:var(--px);top:var(--py)}
@@ -88,7 +89,7 @@ svg{display:block;overflow:visible}
 /* forest */
 #forest .kn{height:calc(var(--u)*24);right:max(2%,var(--u));bottom:calc(var(--u)*2)}
 .tall #forest .kn{height:calc(var(--u)*22);right:calc(var(--u)*2);bottom:calc(var(--u)*2)}
-.chests{display:grid;grid-template-columns:repeat(4,auto);justify-content:center;gap:calc(var(--u)*2.5) calc(var(--u)*3);left:3%;right:calc(3% + var(--u)*21);bottom:calc(var(--u)*13)}
+.chests{display:grid;grid-template-columns:repeat(4,auto);justify-content:center;gap:calc(var(--u)*2.5) calc(var(--u)*3);left:3%;right:calc(3% + var(--u)*21);bottom:calc(var(--u)*19.5)}
 .tall .chests{grid-template-columns:repeat(2,auto);left:0;right:0;bottom:calc(var(--u)*27);gap:calc(var(--u)*5) calc(var(--u)*7)}
 .chest{position:relative;width:calc(var(--u)*12);height:calc(var(--u)*13)}
 .wide .chest:nth-child(even){top:calc(var(--u)*7)}
@@ -206,11 +207,14 @@ const PHASES=['forest','gate','battle','after'];
 
 // ---- saved progress (this device only)
 const KEY='eyal-knight-1';
-let G={level:1,play:1,phase:'forest',bonus:0,sound:true,done:false};
+let G={level:1,play:1,prog:{},sound:true,done:false};
 try{Object.assign(G,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
-if(!(G.level>=1&&G.level<=5))G.level=1;
-if(!(G.play>=1&&G.play<=G.level))G.play=G.level;
-if(!PHASES.includes(G.phase))G.phase='forest';
+if(!(Number.isInteger(G.level)&&G.level>=1&&G.level<=5))G.level=1;
+if(!(Number.isInteger(G.play)&&G.play>=1&&G.play<=G.level))G.play=G.level;
+if(!G.prog||typeof G.prog!=='object')G.prog={};
+if(G.phase){G.prog[G.play]={phase:G.phase,bonus:G.bonus};delete G.phase;delete G.bonus} // saves from the first version
+// Where the player stands in the current level: phase, extra hearts, exercises solved, hearts left in the battle.
+const P=()=>{let p=G.prog[G.play];if(!p||!PHASES.includes(p.phase))p=G.prog[G.play]={phase:'forest'};p.bonus=Math.min(2,Math.max(0,p.bonus|0));return p};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(G))}catch(e){}};
 
 // ---- sound and speech
@@ -230,7 +234,11 @@ voice();
 
 // ---- helpers
 let run=0,redraw=()=>{};
-const later=(f,ms)=>{const r=run;setTimeout(()=>{if(r===run)f()},ms)};
+// Timers belong to the screen that set them, and stand still while the app is in the background.
+const timers=new Set();
+const arm=t=>{t.end=Date.now()+t.ms;t.id=setTimeout(()=>{timers.delete(t);if(t.r===run)t.f()},t.ms)};
+const later=(f,ms)=>{const t={f,ms,r:run};timers.add(t);if(!document.hidden)arm(t)};
+const pause=()=>timers.forEach(t=>{if(!t.id)return;clearTimeout(t.id);t.id=0;t.ms=Math.max(0,t.end-Date.now())});
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
 const art=(k,label)=>`<svg viewBox="${ART[k][0]}" ${label?`role="img" aria-label="${label}"`:'aria-hidden="true"'}>${ART[k][1]}</svg>`;
@@ -244,7 +252,7 @@ const hud=n=>`<div id="hud"><div class="pill"><div class="face" style="${colors(
 <div class="ibs"><button class="ib" data-do="map" aria-label="למפה">${icon('map')}</button><button class="ib" data-do="sound" aria-label="קול" aria-pressed="${G.sound}">${icon(G.sound?'on':'off')}</button></div></div>`;
 const show=(id,html,cls='')=>{run++;ui.innerHTML=`<div id="${id}" class="${cls}">${html}</div>`};
 const on=(sel,f)=>ui.querySelectorAll(sel).forEach((e,i)=>e.addEventListener('click',()=>f(e,i)));
-const setPhase=p=>{G.phase=p;save()};
+const setPhase=p=>{if(P().phase!==p)G.prog[G.play]={phase:p,bonus:P().bonus};save()};
 
 // ---- backgrounds, drawn to the exact shape of the screen
 const PAL={day:{s1:'#8fe0f5',s2:'#e4f9d8',far:'#a9dfb8',mid:'#6fc48d',c1:'#3fa65a',c2:'#2b8550',tr:'#7a4a35',g1:'#8fd65a',g2:'#5fb545',p:'#f0d493',b:'#1f6b4a',sun:'#fff8c9'},
@@ -277,37 +285,45 @@ const mapBg=()=>{
 const paint=f=>{redraw=()=>{bgEl.innerHTML=f()};redraw()};
 const fit=()=>{const w=ui.clientWidth,h=ui.clientHeight,wide=w>h;document.body.className=wide?'wide':'tall';document.documentElement.style.setProperty('--u',(wide?Math.min(w/90,h/50):Math.min(w/50,h/85)).toFixed(3)+'px');redraw()};
 
+// ---- full screen, for players who open the link in a browser
+const installed=()=>['fullscreen','standalone'].some(m=>matchMedia(`(display-mode:${m})`).matches);
+const full=()=>{try{if(matchMedia('(pointer:coarse)').matches&&!installed()&&!document.fullscreenElement)document.documentElement.requestFullscreen?.({navigationUI:'hide'})?.catch(()=>{})}catch(e){}};
+let ask=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;$('.inst')?.removeAttribute('hidden')});
+addEventListener('appinstalled',()=>{ask=null;$('.inst')?.setAttribute('hidden','')});
+
 // ---- screens
 const NODES=[[90,60,64,89],[70,50,32,73],[50,60,64,57],[30,50,32,41],[10,60,64,25]];
 const title=()=>{
-  const going=G.level>1||G.phase!=='forest'||G.done;
+  const going=G.level>1||P().phase!=='forest'||G.done;
   show('title',`<h1 class="abs out big">אייל האביר</h1><div class="abs spr mo bob">${art('butzi')}</div>${knight('happy')}
-  <button class="abs btn go" data-do="go">${going?'ממשיכים!':'יוצאים להרפתקה'}</button>${going?'<button class="abs btn soft new" data-do="new">משחק חדש</button>':''}`);
+  <button class="abs btn go" data-do="go">${going?'ממשיכים!':'יוצאים להרפתקה'}</button>${going?'<button class="abs btn soft new" data-do="new">משחק חדש</button>':''}<button class="abs btn soft inst" ${ask?'':'hidden'}>התקנה</button>`);
+  on('.inst',()=>{ask?.prompt();ask=null;$('.inst').hidden=true});
   paint(()=>forest('day'));
-  on('[data-do=go]',()=>{snd.good();map()});
-  let sure=false;on('[data-do=new]',e=>{if(!sure){sure=true;e.textContent='בטוח? נוגעים שוב';return}Object.assign(G,{level:1,play:1,phase:'forest',bonus:0,done:false});save();map()})};
+  on('[data-do=go]',()=>{full();snd.good();map()});
+  let sure=false;on('[data-do=new]',e=>{if(!sure){sure=true;e.textContent='בטוח? נוגעים שוב';return}Object.assign(G,{level:1,play:1,prog:{},done:false});save();map()})};
 const wireHud=()=>{on('#hud [data-do=map]',()=>{snd.tap();map()});on('#hud [data-do=sound]',e=>{G.sound=!G.sound;save();if(!G.sound)try{speechSynthesis.cancel()}catch(x){}e.innerHTML=icon(G.sound?'on':'off');e.setAttribute('aria-pressed',G.sound);if(G.sound){snd.tap();speak(lastSaid)}})};
-const stones=()=>({forest:0,gate:1,battle:2,after:2})[G.phase];
+const stones=()=>({forest:0,gate:1,battle:2,after:2})[P().phase];
 const map=()=>{
   show('map',hud(stones())+NODES.map((n,i)=>{const l=i+1,c=l>G.level?'locked':l===G.play?'now':'';
     return `<button class="abs node ${c}" style="--lx:${n[0]}%;--ly:${n[1]}%;--px:${n[2]}%;--py:${n[3]}%" aria-label="שלב ${l}, חיבור עד ${l*10}${c==='locked'?', נעול':''}">${l===G.play?`<div class="me spr" style="${colors(rank())}">${art('knight_idle')}</div>`:''}<div class="spr ${l===G.play?'bob':''}">${art(MON[i][1])}</div><div class="lab">שלב ${l}${c==='locked'?icon('lock'):l<G.level||G.done?icon('ok'):''}</div></button>`}).join(''));
   paint(mapBg);wireHud();speak('שלב '+G.play+'. נוגעים במפלצת ויוצאים לדרך!');
-  on('.node',(e,i)=>{const l=i+1;if(l>G.level){snd.bad();speak('השלב הזה עוד נעול');return}snd.good();if(l!==G.play){G.play=l;G.bonus=0;setPhase('forest')}enter()})};
-const enter=()=>({forest:chests,gate:()=>exercise('gate'),battle,after:()=>exercise('after')})[G.phase]();
+  on('.node',(e,i)=>{const l=i+1;if(l>G.level){snd.bad();speak('השלב הזה עוד נעול');return}snd.good();G.play=l;save();enter()})};
+const enter=()=>({forest:chests,gate:()=>exercise('gate'),battle,after:()=>exercise('after')})[P().phase]();
 
 const reward=(n,next)=>{
   run++;snd.win();const t='מצאת את אבן הקסם '+n+'!';
-  ui.insertAdjacentHTML('beforeend',`<div id="over"><div class="veil">${art('rays')}</div><div class="out t">${t}</div><div class="g">${art('gem'+n)}</div><button class="btn" data-do="next">הלאה</button></div>`);
+  if(ui.firstElementChild)ui.firstElementChild.inert=true;ui.insertAdjacentHTML('beforeend',`<div id="over"><div class="veil">${art('rays')}</div><div class="out t">${t}</div><div class="g">${art('gem'+n)}</div><button class="btn" data-do="next">הלאה</button></div>`);
   speak(t);on('[data-do=next]',()=>{snd.tap();next()})};
 
 const chests=()=>{
-  G.bonus=0;const loot=shuffle(['gem1','heart','heart','frog']);if(loot[0]==='gem1'){loot[0]=loot[3];loot[3]='gem1'}
+  P().bonus=0;const loot=shuffle(['gem1','heart','heart','frog']);if(loot[0]==='gem1'){loot[0]=loot[3];loot[3]='gem1'}
   let left=4,found=false;
   show('forest',hud(0)+`<div class="abs out say">פותחים את התיבות!</div><div class="abs chests">${loot.map((_,i)=>`<button class="chest" aria-label="תיבה ${i+1}">${art('chest')}</button>`).join('')}</div>${knight('idle','bob')}`);
   paint(()=>forest('day'));wireHud();speak('פותחים את התיבות ומחפשים את אבן הקסם!');
   on('.chest',(e,i)=>{if(e.dataset.open)return;e.dataset.open=1;left--;snd.open();
     e.innerHTML=art('chest_open')+`<div class="loot">${art(loot[i])}</div>`;const s=$('.say');
-    if(loot[i]==='heart'){G.bonus++;s.textContent='לב נוסף לקרב!';speak('מצאת לב נוסף לקרב!')}
+    if(loot[i]==='heart'){P().bonus++;s.textContent='לב נוסף לקרב!';speak('מצאת לב נוסף לקרב!')}
     else if(loot[i]==='frog'){s.textContent='קוואק! צפרדע!';speak('קוואק! צפרדע!')}
     else{found=true;s.textContent='אבן הקסם!'}
     if(found&&!left||found&&loot[i]==='gem1')later(()=>{if(!left){fin()}else if(!$('.go')){ui.firstElementChild.insertAdjacentHTML('beforeend','<button class="abs btn go">הלאה</button>');on('.go',fin)}},900)});
@@ -321,8 +337,8 @@ const make=(l,old)=>{let a,b;do{
   return{a,b,s,opts:shuffle([s,...w])}};
 const tens=(n,c)=>{let o='';for(let k=n;k>0;k-=10)o+=`<div class="ten">${'<i></i>'.repeat(Math.min(10,k))}</div>`;return`<div class="grp ${c}">${o}</div>`};
 const exercise=where=>{
-  const l=G.play,after=where==='after';let ok=0,q,busy=false;
-  setPhase(where);
+  const l=G.play,after=where==='after';let q,busy=false;
+  setPhase(where);let ok=Math.min(NEED-1,Math.max(0,P().ok|0));
   const m=MON[l-1];
   show(where,hud(after?2:1)+`<div class="abs board"><button class="ib help" aria-label="עזרה בספירה">${icon('bulb')}</button><div class="sum" aria-live="polite"></div><div class="hint"></div><div class="answers"></div><div class="dots"></div></div>${after?`<div class="abs spr mo dizzy">${art(m[1]==='butzi'?'butzi_dizzy':m[1])}<div class="stars">${art('star').repeat(3)}</div></div>`:''}${knight('idle')}`,'ex');
   paint(()=>forest(after?'dusk':'day'));wireHud();
@@ -333,19 +349,19 @@ const exercise=where=>{
     $('.answers').innerHTML=q.opts.map(x=>`<button class="ans">${x}</button>`).join('');
     speak((ok?'':after?'ניצחת! עכשיו פותרים. ':'פותרים תרגילים ופותחים את השער. ')+`כמה זה ${q.a} ועוד ${q.b}?`);
     on('.ans',(e,i)=>{if(busy||e.classList.contains('no'))return;
-      if(q.opts[i]===q.s){busy=true;ok++;e.classList.add('yes');snd.good();$('.sum').textContent=`${q.a} + ${q.b} = ${q.s}`;$('.dots').children[ok-1].className='on';speak(shuffle(['כל הכבוד!','נכון!','מצוין!'])[0]);
+      if(q.opts[i]===q.s){busy=true;ok++;P().ok=ok;save();e.classList.add('yes');snd.good();$('.sum').textContent=`${q.a} + ${q.b} = ${q.s}`;$('.dots').children[ok-1].className='on';speak(shuffle(['כל הכבוד!','נכון!','מצוין!'])[0]);
         later(()=>{if(ok<NEED)next();else if(after)levelUp();else{setPhase('battle');reward(2,battle)}},1200)}
       else{e.classList.add('no');snd.bad();hint();speak('כמעט! אפשר לספור את העיגולים')}})};
   on('.help',()=>{snd.tap();hint();speak(`כמה זה ${q.a} ועוד ${q.b}?`)});next()};
 
 const hearts=(n,of)=>Array.from({length:of},(_,i)=>art(i<n?'heart':'heart0')).join('');
 const battle=()=>{
-  setPhase('battle');const l=G.play,m=MON[l-1],MH=4+l,KH=4+(G.bonus||0);let mh=MH,kh=KH,cool=false,shield=false,over=false;
+  setPhase('battle');const l=G.play,m=MON[l-1],MH=4+l,KH=4+P().bonus,left=(v,of)=>v>=1&&v<=of?v|0:of;let mh=left(P().mh,MH),kh=left(P().kh,KH),cool=false,shield=false,warn=false,over=false;
   show('battle',hud(2)+`<div class="abs hp m">${m[0]}<div class="mh"></div></div><div class="abs hp k">אייל<div class="kh"></div></div><div class="abs spr mo">${art(m[1],m[0])}</div>${knight('idle')}
   <div class="abs acts"><button class="btn sw">${art('sword')}<span>חרב</span></button><button class="btn sh">${art('shield')}<span>מגן</span></button></div>`);
   paint(()=>forest('dusk'));wireHud();speak(`קרב נגד ${m[0]}! מכים עם החרב. כשיש סימן קריאה, לוחצים על המגן!`);
   const mo=$('.mo'),kn=$('.kn'),shB=$('.sh');
-  const hp=()=>{$('.mh').innerHTML=hearts(mh,MH);$('.kh').innerHTML=hearts(kh,KH)};hp();
+  const hp=()=>{$('.mh').innerHTML=hearts(mh,MH);$('.kh').innerHTML=hearts(kh,KH);P().mh=mh;P().kh=kh;save()};hp();
   const pow=t=>{$('.pow')?.remove();ui.firstElementChild.insertAdjacentHTML('beforeend',`<div class="abs out pow">${t}</div>`);later(()=>$('.pow')?.remove(),700)};
   const toward=(a,b,k)=>{const p=a.getBoundingClientRect(),q=b.getBoundingClientRect();a.style.transform=`translate(${((q.left+q.width/2)-(p.left+p.width/2))*k}px,${((q.top+q.height/2)-(p.top+p.height/2))*k}px)`};
   const jolt=e=>{e.classList.remove('hit');void e.offsetWidth;e.classList.add('hit')};
@@ -353,29 +369,31 @@ const battle=()=>{
   on('.sw',()=>{if(cool||over||shield)return;cool=true;pose('strike');toward(kn,mo,.45);
     later(()=>{mh--;hp();jolt(mo);snd.hit();if(mh<=0){win();return}pow(shuffle(['בום!','טראח!','פגיעה!'])[0])},170);
     later(()=>{kn.style.transform='';if(!over)pose('idle')},360);later(()=>cool=false,560)});
-  on('.sh',()=>{if(cool||over||shield)return;shield=true;snd.tap();kn.insertAdjacentHTML('beforeend','<div class="bubble"></div>');later(()=>{shield=false;kn.querySelector('.bubble')?.remove()},1000)});
+  // Raised during the warning, the shield holds until the monster lands its blow. Otherwise it lasts a second.
+  const lower=()=>{shield=false;kn.querySelector('.bubble')?.remove()};
+  on('.sh',()=>{if(over||shield)return;shield=true;snd.tap();shB.classList.remove('pulse');kn.insertAdjacentHTML('beforeend','<div class="bubble"></div>');if(!warn)later(()=>{if(!warn)lower()},1000)});
   const calm=()=>{mo.classList.remove('wind');mo.querySelector('.bang')?.remove();shB.classList.remove('pulse')};
-  const win=()=>{over=true;calm();mo.classList.add('dizzy');pose('happy');snd.win();pow('ניצחון!');speak('ניצחת את '+m[0]+'!');later(()=>exercise('after'),1900)};
-  const attack=()=>{if(over)return;mo.classList.add('wind');mo.insertAdjacentHTML('beforeend','<div class="bang">!</div>');shB.classList.add('pulse');tone(220,0,.3,'sawtooth',.07,330);
+  const win=()=>{over=true;setPhase('after');calm();mo.classList.add('dizzy');pose('happy');snd.win();pow('ניצחון!');speak('ניצחת את '+m[0]+'!');later(()=>exercise('after'),1900)};
+  const attack=()=>{if(over)return;warn=true;mo.classList.add('wind');mo.insertAdjacentHTML('beforeend','<div class="bang">!</div>');shB.classList.add('pulse');tone(220,0,.3,'sawtooth',.07,330);
     later(()=>{if(over)return;calm();toward(mo,kn,.45);
-      later(()=>{if(over)return;if(shield){snd.block();pow('חסמת!')}else{kh--;hp();jolt(kn);snd.ouch();if(kh<=0){lose();return}pow('אאוץ!')}},170);
+      later(()=>{if(over)return;warn=false;if(shield){snd.block();pow('חסמת!');later(lower,350)}else{kh--;hp();jolt(kn);snd.ouch();if(kh<=0){lose();return}pow('אאוץ!')}},170);
       later(()=>mo.style.transform='',400);later(attack,GAP[l-1])},WIND[l-1])};
-  const lose=()=>{over=true;run++;speak('כמעט! מנסים שוב?');ui.insertAdjacentHTML('beforeend',`<div id="over"><div class="veil">${art('rays')}</div><div class="out t">כמעט ניצחת!</div><div class="spr kn" style="${colors(rank())}">${art('knight_idle')}</div><button class="btn" data-do="again">מנסים שוב</button></div>`);on('[data-do=again]',battle)};
+  const lose=()=>{over=true;run++;delete P().mh;delete P().kh;save();speak('כמעט! מנסים שוב?');if(ui.firstElementChild)ui.firstElementChild.inert=true;ui.insertAdjacentHTML('beforeend',`<div id="over"><div class="veil">${art('rays')}</div><div class="out t">כמעט ניצחת!</div><div class="spr kn" style="${colors(rank())}">${art('knight_idle')}</div><button class="btn" data-do="again">מנסים שוב</button></div>`);on('[data-do=again]',battle)};
   later(attack,GAP[l-1])};
 
 const levelUp=()=>{
   const l=G.play,last=l===5,first=l===G.level&&!G.done;
   if(first){if(last)G.done=true;else G.level++}
-  G.play=last?5:Math.min(l+1,G.level);G.bonus=0;setPhase('forest');
+  delete G.prog[l];G.play=last?5:Math.min(l+1,G.level);save();
   show('up','');redraw();snd.win();
   const t=last?'ניצחת את כל המפלצות!':`עלית לשלב ${l+1}!`,s=first||last?'הדרגה החדשה: '+RANK[rank()].n:'כל הכבוד!';
-  ui.insertAdjacentHTML('beforeend',`<div id="over"><div class="veil">${art('rays')}</div><div class="out big t">${t}</div><div class="spr kn" style="${colors(rank())}">${art('knight_happy')}</div><div class="gems">${[1,2,3].map(i=>art('gem'+i)).join('')}</div><div class="out s">${s}</div><button class="btn" data-do="next">למפה</button></div>`);
+  if(ui.firstElementChild)ui.firstElementChild.inert=true;ui.insertAdjacentHTML('beforeend',`<div id="over"><div class="veil">${art('rays')}</div><div class="out big t">${t}</div><div class="spr kn" style="${colors(rank())}">${art('knight_happy')}</div><div class="gems">${[1,2,3].map(i=>art('gem'+i)).join('')}</div><div class="out s">${s}</div><button class="btn" data-do="next">למפה</button></div>`);
   speak(t+' '+s);on('[data-do=next]',()=>{snd.tap();map()})};
 
 title();fit();
 const ro=new ResizeObserver(fit);ro.observe(ui);
 document.addEventListener('contextmenu',e=>e.preventDefault());
-document.addEventListener('visibilitychange',()=>{if(document.hidden)try{speechSynthesis.cancel()}catch(e){}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();try{speechSynthesis.cancel()}catch(e){}}else timers.forEach(t=>t.id||arm(t))});
 }
 </script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
