@@ -16,7 +16,7 @@ s=s.replace('</body>',"<script>if('serviceWorker' in navigator)navigator.service
 open('pwa/index.html','w').write(s)
 json.dump({"name":"אייל האביר","short_name":"אייל האביר","lang":"he","dir":"rtl","id":"./","start_url":"./","scope":"./","display":"fullscreen","display_override":["fullscreen","standalone"],"orientation":"any","background_color":"#5fb545","theme_color":"#5fb545","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]},open('pwa/manifest.webmanifest','w'),ensure_ascii=False,indent=1)
 open('pwa/sw.js','w').write('''// Keeps the game playable offline. Fresh copy first, saved copy when there is no network.
-const C='eyal-knight-v2',F=['./','index.html','manifest.webmanifest','fredoka-hebrew.woff2','fredoka-latin.woff2','icon-192.png','icon-512.png'];
+const C='eyal-knight-v3',F=['./','index.html','manifest.webmanifest','fredoka-hebrew.woff2','fredoka-latin.woff2','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('eyal-knight-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 const save=(q,r)=>caches.open(C).then(c=>c.put(q,r));

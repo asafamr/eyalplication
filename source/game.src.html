@@ -49,6 +49,7 @@ svg{display:block;overflow:visible}
 .tall #title .go{left:50%;transform:translateX(-50%);bottom:calc(var(--u)*13)}
 .tall #title .new{left:50%;transform:translateX(-50%);bottom:calc(var(--u)*3.5)}
 .inst{top:calc(var(--u)*1.5);left:calc(var(--u)*1.5)}.wide .inst{min-height:calc(var(--u)*6)}[hidden]{display:none!important}
+.novoice{left:50%;transform:translateX(-50%);bottom:calc(var(--u)*.6);font-size:max(13px,calc(var(--u)*1.9));background:var(--paper);padding:2px 10px;border-radius:99px;white-space:nowrap}
 /* map */
 .node{left:var(--lx);top:var(--ly);transform:translate(-50%,-50%);display:grid;justify-items:center}
 .tall .node{left:var(--px);top:var(--py)}
@@ -172,13 +173,23 @@ const tone=(f,t=0,d=.15,type='triangle',v=.18,to)=>{
   try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();
     const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.type=type;o.frequency.setValueAtTime(f,s);if(to)o.frequency.exponentialRampToValueAtTime(to,s+d);
     g.gain.setValueAtTime(v,s);g.gain.exponentialRampToValueAtTime(.001,s+d);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+d)}catch(e){}};
-const snd={tap:()=>tone(520,0,.07),good:()=>[523,659,784].forEach((f,i)=>tone(f,i*.09,.18)),bad:()=>tone(240,0,.25,'sine',.2,150),
+// A silly raspberry for a wrong answer: a low buzz that flaps and slides down, a little different each time.
+const fart=(ac)=>{const t=ac.currentTime+.01,d=.45+Math.random()*.4,f=95+Math.random()*50,out=ac.createGain(),low=ac.createBiquadFilter(),o=ac.createOscillator(),flap=ac.createOscillator(),depth=ac.createGain(),amp=ac.createGain();
+  o.type='sawtooth';o.frequency.setValueAtTime(f,t);o.frequency.linearRampToValueAtTime(f*1.35,t+d*.25);o.frequency.exponentialRampToValueAtTime(f*.55,t+d);
+  flap.type='square';flap.frequency.setValueAtTime(34,t);flap.frequency.linearRampToValueAtTime(16,t+d);depth.gain.value=.42;amp.gain.value=.55;flap.connect(depth).connect(amp.gain);
+  low.type='lowpass';low.Q.value=5;low.frequency.setValueAtTime(900,t);low.frequency.exponentialRampToValueAtTime(380,t+d);
+  out.gain.setValueAtTime(.001,t);out.gain.exponentialRampToValueAtTime(.5,t+.03);out.gain.setValueAtTime(.5,t+d*.75);out.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(low).connect(amp).connect(out).connect(ac.destination);o.start(t);flap.start(t);o.stop(t+d);flap.stop(t+d)};
+const snd={tap:()=>tone(520,0,.07),good:()=>[523,659,784].forEach((f,i)=>tone(f,i*.09,.18)),bad:()=>tone(240,0,.25,'sine',.2,150),fart:()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(!G.sound)return;if(ac.state==='suspended')ac.resume();fart(ac)}catch(e){}},
   hit:()=>{tone(300,0,.12,'sawtooth',.16,90);tone(900,0,.05,'square',.06)},ouch:()=>tone(180,0,.3,'sawtooth',.15,70),block:()=>{tone(1200,0,.12,'square',.08);tone(1700,.04,.15,'square',.05)},
   open:()=>{tone(300,0,.1);tone(450,.08,.12)},win:()=>[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,i*.12,.25))};
 let lastSaid='';
-const voice=()=>{try{return speechSynthesis.getVoices().find(v=>/^(he|iw)/i.test(v.lang))}catch(e){}};
-const speak=t=>{lastSaid=t;if(!G.sound)return;const v=voice();if(!v)return;try{speechSynthesis.cancel();const m=new SpeechSynthesisUtterance(t);m.voice=v;m.lang='he-IL';m.rate=.95;speechSynthesis.speak(m)}catch(e){}};
-voice();
+const voices=()=>{try{return speechSynthesis.getVoices()}catch(e){return []}};
+const hebrew=()=>voices().find(v=>/^(he|iw)/i.test(v.lang));
+const mute=()=>voices().length>0&&!hebrew(); // the device lists its voices and none is Hebrew
+const speak=t=>{lastSaid=t;if(!G.sound||mute())return;try{speechSynthesis.cancel();const m=new SpeechSynthesisUtterance(t),v=hebrew();if(v)m.voice=v;m.lang='he-IL';m.rate=.95;speechSynthesis.speak(m)}catch(e){}};
+const tellMute=()=>{const e=$('.novoice');if(e)e.hidden=!mute()};
+try{voices();speechSynthesis.addEventListener('voiceschanged',tellMute)}catch(e){}
 
 // ---- helpers
 let run=0,redraw=()=>{};
@@ -245,7 +256,7 @@ const NODES=[[90,60,64,89],[70,50,32,73],[50,60,64,57],[30,50,32,41],[10,60,64,2
 const title=()=>{
   const going=G.level>1||P().phase!=='forest'||G.done;
   show('title',`<h1 class="abs out big">אייל האביר</h1><div class="abs spr mo bob">${art('butzi')}</div>${knight('happy')}
-  <button class="abs btn go" data-do="go">${going?'ממשיכים!':'יוצאים להרפתקה'}</button>${going?'<button class="abs btn soft new" data-do="new">משחק חדש</button>':''}<button class="abs btn soft inst" ${ask?'':'hidden'}>התקנה</button>`);
+  <button class="abs btn go" data-do="go">${going?'ממשיכים!':'יוצאים להרפתקה'}</button>${going?'<button class="abs btn soft new" data-do="new">משחק חדש</button>':''}<button class="abs btn soft inst" ${ask?'':'hidden'}>התקנה</button><div class="abs novoice" hidden>אין במכשיר קול בעברית, לכן יש רק צלילים</div>`);tellMute();
   on('.inst',()=>{ask?.prompt();ask=null;$('.inst').hidden=true});
   paint(()=>forest('day'));
   on('[data-do=go]',()=>{full();snd.good();map()});
@@ -254,7 +265,7 @@ const wireHud=()=>{on('#hud [data-do=map]',()=>{snd.tap();map()});on('#hud [data
 const stones=()=>({forest:0,gate:1,battle:2,after:2})[P().phase];
 const map=()=>{
   show('map',hud(stones())+NODES.map((n,i)=>{const l=i+1,c=l>G.level?'locked':l===G.play?'now':'';
-    return `<button class="abs node ${c}" style="--lx:${n[0]}%;--ly:${n[1]}%;--px:${n[2]}%;--py:${n[3]}%" aria-label="שלב ${l}, חיבור עד ${l*10}${c==='locked'?', נעול':''}">${l===G.play?`<div class="me spr" style="${colors(rank())}">${art('knight_idle')}</div>`:''}<div class="spr ${l===G.play?'bob':''}">${art(MON[i][1])}</div><div class="lab">שלב ${l}${c==='locked'?icon('lock'):l<G.level||G.done?icon('ok'):''}</div></button>`}).join(''));
+    return `<button class="abs node ${c}" style="--lx:${n[0]}%;--ly:${n[1]}%;--px:${n[2]}%;--py:${n[3]}%" aria-label="שלב ${l}, חיבור עד ${SUMS[i][1]}${c==='locked'?', נעול':''}">${l===G.play?`<div class="me spr" style="${colors(rank())}">${art('knight_idle')}</div>`:''}<div class="spr ${l===G.play?'bob':''}">${art(MON[i][1])}</div><div class="lab">שלב ${l}${c==='locked'?icon('lock'):l<G.level||G.done?icon('ok'):''}</div></button>`}).join(''));
   paint(mapBg);wireHud();speak('שלב '+G.play+'. נוגעים במפלצת ויוצאים לדרך!');
   on('.node',(e,i)=>{const l=i+1;if(l>G.level){snd.bad();speak('השלב הזה עוד נעול');return}snd.good();G.play=l;save();enter()})};
 const enter=()=>({forest:chests,gate:()=>exercise('gate'),battle,after:()=>exercise('after')})[P().phase]();
@@ -277,12 +288,10 @@ const chests=()=>{
     if(found&&!left||found&&loot[i]==='gem1')later(()=>{if(!left){fin()}else if(!$('.go')){ui.firstElementChild.insertAdjacentHTML('beforeend','<button class="abs btn go">הלאה</button>');on('.go',fin)}},900)});
   const fin=()=>{setPhase('gate');reward(1,()=>exercise('gate'))}};
 
-const make=(l,old)=>{let a,b;do{
-    if(l===1){const s=rnd(3,10);a=rnd(1,s-1);b=s-a}
-    else{const max=l*10,s=rnd(max-(l===2?11:14),max);b=rnd(2,Math.min(s-2,[0,0,10,10,12,20][l]));a=s-b;if(l===2&&Math.random()<.5)[a,b]=[b,a]}
-  }while(old===a+'+'+b);
-  const s=a+b,w=shuffle([s-1,s+1,s+2,s-2].concat(s>12?[s-10,s+10]:[]).filter(x=>x>0&&x<=60)).slice(0,2);
-  return{a,b,s,opts:shuffle([s,...w])}};
+// Smallest and largest sum in each level. Nothing goes over 20.
+const SUMS=[[3,10],[5,12],[7,15],[9,18],[11,20]];
+const make=(l,old)=>{const [lo,hi]=SUMS[l-1];let a,b,s;do{s=rnd(lo,hi);b=rnd(Math.max(1,s-(l<3?9:12)),Math.min(s-1,9));a=s-b;if(Math.random()<.5)[a,b]=[b,a]}while(old===a+'+'+b);
+  return{a,b,s,opts:shuffle([s,...shuffle([s-2,s-1,s+1,s+2].filter(x=>x>0&&x<=20)).slice(0,2)])}};
 const tens=(n,c)=>{let o='';for(let k=n;k>0;k-=10)o+=`<div class="ten">${'<i></i>'.repeat(Math.min(10,k))}</div>`;return`<div class="grp ${c}">${o}</div>`};
 const exercise=where=>{
   const l=G.play,after=where==='after';let q,busy=false;
@@ -299,7 +308,7 @@ const exercise=where=>{
     on('.ans',(e,i)=>{if(busy||e.classList.contains('no'))return;
       if(q.opts[i]===q.s){busy=true;ok++;P().ok=ok;save();e.classList.add('yes');snd.good();$('.sum').textContent=`${q.a} + ${q.b} = ${q.s}`;$('.dots').children[ok-1].className='on';speak(shuffle(['כל הכבוד!','נכון!','מצוין!'])[0]);
         later(()=>{if(ok<NEED)next();else if(after)levelUp();else{setPhase('battle');reward(2,battle)}},1200)}
-      else{e.classList.add('no');snd.bad();hint();speak('כמעט! אפשר לספור את העיגולים')}})};
+      else{e.classList.add('no');snd.fart();hint();const w=q;later(()=>{if(q===w&&!busy)speak('כמעט! אפשר לספור את העיגולים')},900)}})};
   on('.help',()=>{snd.tap();hint();speak(`כמה זה ${q.a} ועוד ${q.b}?`)});next()};
 
 const hearts=(n,of)=>Array.from({length:of},(_,i)=>art(i<n?'heart':'heart0')).join('');

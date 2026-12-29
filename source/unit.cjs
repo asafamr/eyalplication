@@ -1,0 +1,12 @@
+// Exercises: 40,000 per level. Sound: rendered offline and measured. Offline copy: a stale page in the older app's cache, server errors, no network.
+const fs=require('fs'),http=require('http');const {chromium}=require('/opt/node22/lib/node_modules/playwright');const s=fs.readFileSync('game.src.html','utf8');
+const pick=(a,b)=>s.slice(s.indexOf(a),s.indexOf(b));
+const make=new Function(pick('const rnd=','const art=')+pick('const SUMS=','const tens=')+'return make')();
+for(let l=1;l<=5;l++){let lo=99,hi=0,big=0,bad=0,old;for(let i=0;i<40000;i++){const q=make(l,old);const k=q.a+'+'+q.b;if(k===old||q.a<1||q.b<1||q.a+q.b!==q.s||q.s>20||q.opts.length!==3||new Set(q.opts).size!==3||!q.opts.includes(q.s)||q.opts.some(x=>x<1||x>20))bad++;old=k;lo=Math.min(lo,q.s);hi=Math.max(hi,q.s);big=Math.max(big,q.a,q.b)}console.log('level',l,'sums',lo,'-',hi,'largest number',big,'bad',bad)}
+(async()=>{let mode='ok';const T={html:'text/html',js:'text/javascript',png:'image/png',woff2:'font/woff2',webmanifest:'application/manifest+json'};
+const srv=http.createServer((q,r)=>{if(mode==='500'){r.statusCode=500;return r.end('error')}const f=q.url.replace('/g/','').split('?')[0]||'index.html';try{const d=fs.readFileSync('pwa/'+f);r.setHeader('content-type',T[f.split('.').pop()]);r.end(d)}catch(e){r.statusCode=404;r.end()}}).listen(8126);
+const b=await chromium.launch();const p=await b.newPage();await p.goto('http://localhost:8126/g/');
+const a=await p.evaluate(async src=>{const f=new Function(src+'return fart')();const c=new OfflineAudioContext(1,44100,44100);f(c);const d=(await c.startRendering()).getChannelData(0);let pk=0,e=0,last=0;d.forEach((x,i)=>{pk=Math.max(pk,Math.abs(x));e+=x*x;if(Math.abs(x)>.01)last=i});return{peak:+pk.toFixed(2),rms:+Math.sqrt(e/d.length).toFixed(3),seconds:+(last/44100).toFixed(2)}},pick('const fart=','const snd={'));console.log('fart',a);
+await p.evaluate(()=>navigator.serviceWorker.ready);await p.waitForTimeout(700);await p.evaluate(async()=>{const c=await caches.open('eyalplication-v1');await c.put(location.href,new Response('<h1>STALE</h1>',{headers:{'content-type':'text/html'}}))});
+const see=async n=>{await p.reload();console.log(n,await p.locator('.go').count()?'game opens':'BROKEN '+(await p.textContent('body')).slice(0,40))};
+mode='500';await see('server error:');srv.close();srv.closeAllConnections();await see('no network, stale page in older cache:');await b.close()})()
