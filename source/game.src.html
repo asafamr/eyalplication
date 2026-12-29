@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>אייל האביר</title>
+<meta name="claude:search" content="A Hebrew browser game that teaches addition. A cartoon knight opens treasure chests in a forest, solves addition exercises at a stone gate, fights monsters with a sword and shield, and collects three magic stones to level up. Five levels, sums up to 10 through 50, made for phones in any orientation. Also: math adventure, monster battle, kids' arithmetic game.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
+<style>
+/* --u is the layout unit: the script sets it so that a 90x50 (wide) or 50x85 (tall) board always fits. */
+:root{--ink:#23214a;--paper:#fffaf0;--gold:#ffc531;--u:8px}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{color-scheme:light;background:#5fb545;color:var(--ink);font-family:Fredoka,Rubik,Arial,sans-serif;font-weight:700;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:calc(var(--u)*.6) solid #fff;outline-offset:2px}
+svg{display:block;overflow:visible}
+#bg{position:fixed;inset:0}#bg svg{width:100%;height:100%}
+#ui{position:fixed;top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px)}
+.abs{position:absolute}
+.spr svg{height:100%;width:auto}
+.out{color:#fff;-webkit-text-stroke:calc(var(--u)*1.1) var(--ink);paint-order:stroke fill;text-align:center;line-height:1.1}
+.big{color:var(--gold)}
+.btn{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*1);background:var(--gold);border:calc(var(--u)*.6) solid var(--ink);border-radius:calc(var(--u)*2.6);box-shadow:0 calc(var(--u)*.8) 0 var(--ink);min-height:calc(var(--u)*8.5);padding:0 calc(var(--u)*3);font-size:calc(var(--u)*3.8);white-space:nowrap}
+.btn:active{transform:translateY(calc(var(--u)*.6));box-shadow:0 calc(var(--u)*.2) 0 var(--ink)}
+.btn.soft{background:var(--paper);min-height:calc(var(--u)*7);font-size:calc(var(--u)*3)}
+.mid{left:50%;transform:translateX(-50%)}
+.mid.btn:active{transform:translate(-50%,calc(var(--u)*.6))}
+/* top bar */
+#hud{position:absolute;top:calc(var(--u)*1.2);left:calc(var(--u)*1.2);right:calc(var(--u)*1.2);display:flex;justify-content:space-between;align-items:center;z-index:5}
+.pill{height:calc(var(--u)*7.6);display:flex;align-items:center;gap:calc(var(--u)*.9);background:var(--paper);border:calc(var(--u)*.45) solid var(--ink);border-radius:calc(var(--u)*2.2);padding:0 calc(var(--u)*1)}
+.pill .face{width:calc(var(--u)*6);height:calc(var(--u)*6);overflow:hidden}.face svg{width:100%;height:100%;overflow:hidden}
+.pill .who{font-size:calc(var(--u)*2.7);line-height:1.1}.who small{display:block;font-size:calc(var(--u)*2.1);font-weight:500}
+.tall .who small{display:none}
+.pill .gem{width:calc(var(--u)*4.6);height:calc(var(--u)*4.6)}.gem svg{width:100%;height:100%}
+.ibs{display:flex;gap:calc(var(--u)*.8)}
+.ib{width:calc(var(--u)*7.6);height:calc(var(--u)*7.6);min-width:44px;min-height:44px;display:grid;place-items:center;background:var(--paper);border:calc(var(--u)*.45) solid var(--ink);border-radius:calc(var(--u)*2.2)}
+.ib svg{width:60%;height:60%}
+.say{left:0;right:0;top:calc(var(--u)*10);padding:0 calc(var(--u)*2);font-size:calc(var(--u)*3.6);-webkit-text-stroke-width:calc(var(--u)*.9)}
+/* title */
+#title h1{margin:0;left:0;right:0;top:calc(var(--u)*3);font-size:calc(var(--u)*13);-webkit-text-stroke-width:calc(var(--u)*2.2)}
+.tall #title h1{top:calc(var(--u)*7);font-size:calc(var(--u)*9.4)}
+#title .kn{height:calc(var(--u)*33);right:max(4%,calc(var(--u)*3));bottom:calc(var(--u)*2)}
+#title .mo{height:calc(var(--u)*14);left:46%;bottom:calc(var(--u)*4)}
+#title .go{left:max(5%,calc(var(--u)*3));bottom:calc(var(--u)*13)}
+#title .new{left:max(5%,calc(var(--u)*3));bottom:calc(var(--u)*3.5)}
+.tall #title .kn{height:calc(var(--u)*36);right:calc(var(--u)*3);bottom:27%}
+.tall #title .mo{left:calc(var(--u)*2);bottom:calc(27% + var(--u)*2)}
+.tall #title .go{left:50%;transform:translateX(-50%);bottom:calc(var(--u)*13)}
+.tall #title .new{left:50%;transform:translateX(-50%);bottom:calc(var(--u)*3.5)}
+/* map */
+.node{left:var(--lx);top:var(--ly);transform:translate(-50%,-50%);display:grid;justify-items:center}
+.tall .node{left:var(--px);top:var(--py)}
+.node .spr{height:calc(var(--u)*14);position:relative;z-index:1}
+.tall .node .spr{height:calc(var(--u)*9.6)}
+.node .lab{margin-top:calc(var(--u)*-.6);z-index:2;background:var(--paper);border:calc(var(--u)*.45) solid var(--ink);border-radius:calc(var(--u)*1.8);padding:calc(var(--u)*.4) calc(var(--u)*1.6);font-size:calc(var(--u)*2.5);line-height:1.15;white-space:nowrap}
+.node.now .lab{background:var(--gold)}.node.locked .spr{filter:brightness(.35) saturate(.5);opacity:.8}
+.node .me{position:absolute;height:calc(var(--u)*11);right:calc(var(--u)*-6.5);bottom:calc(var(--u)*3);z-index:3}
+.tall .node .me{height:calc(var(--u)*9);right:calc(var(--u)*-6.5)}
+.lab svg{display:inline-block;width:calc(var(--u)*2.4);height:calc(var(--u)*2.4);vertical-align:-10%;margin-inline-start:calc(var(--u)*.6)}
+/* forest */
+#forest .kn{height:calc(var(--u)*24);right:max(2%,var(--u));bottom:calc(var(--u)*2)}
+.tall #forest .kn{height:calc(var(--u)*22);right:calc(var(--u)*2);bottom:calc(var(--u)*2)}
+.chests{display:grid;grid-template-columns:repeat(4,auto);justify-content:center;gap:calc(var(--u)*2.5) calc(var(--u)*3);left:3%;right:calc(3% + var(--u)*21);bottom:calc(var(--u)*13)}
+.tall .chests{grid-template-columns:repeat(2,auto);left:0;right:0;bottom:calc(var(--u)*27);gap:calc(var(--u)*5) calc(var(--u)*7)}
+.chest{position:relative;width:calc(var(--u)*12);height:calc(var(--u)*13)}
+.wide .chest:nth-child(even){top:calc(var(--u)*7)}
+.tall .chest{width:calc(var(--u)*14);height:calc(var(--u)*13)}
+.chest svg{position:absolute;left:0;bottom:0;width:100%;height:auto}
+.chest .loot{position:absolute;left:25%;bottom:62%;width:50%;aspect-ratio:1;animation:rise .5s ease-out}
+.loot svg{width:100%;height:100%;position:static}
+#forest .go{left:max(3%,calc(var(--u)*2));bottom:calc(var(--u)*2.5)}
+/* exercises */
+.board{background:#fff3d6;border:calc(var(--u)*.6) solid var(--ink);border-radius:calc(var(--u)*3.4);box-shadow:0 0 0 calc(var(--u)*1.4) #b7b3d9,0 0 0 calc(var(--u)*2) var(--ink);width:calc(var(--u)*46);padding:calc(var(--u)*1.1) calc(var(--u)*1.4) calc(var(--u)*1.4);display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*.9);left:50%;transform:translateX(-50%);top:calc(var(--u)*11.6)}
+.tall .board{width:calc(var(--u)*44);top:calc(var(--u)*15);gap:calc(var(--u)*2.4);padding-block:calc(var(--u)*3)}
+.sum{direction:ltr;font-size:calc(var(--u)*7.6);line-height:1;white-space:nowrap}
+.tall .sum{font-size:calc(var(--u)*9)}
+.hint{direction:ltr;display:flex;justify-content:center;align-items:center;gap:calc(var(--u)*2);min-height:calc(var(--u)*7.4)}
+.grp{display:flex;flex-wrap:wrap;justify-content:center;gap:calc(var(--u)*.8);max-width:calc(var(--u)*23)}
+.ten{display:grid;grid-template-columns:repeat(5,calc(var(--a)));gap:calc(var(--u)*.15);align-content:start}
+.ten i{width:var(--a);height:var(--a);border-radius:50%;border:calc(var(--u)*.22) solid var(--ink);background:#f2453d}.grp.b .ten i{background:#38b6ff}
+.answers{direction:ltr;display:flex;gap:calc(var(--u)*2)}
+.ans{width:calc(var(--u)*12.5);height:calc(var(--u)*10);background:#fff;border:calc(var(--u)*.6) solid var(--ink);border-radius:calc(var(--u)*2.6);box-shadow:0 calc(var(--u)*.8) 0 var(--ink);font-size:calc(var(--u)*6.4);line-height:1}
+.ans:active{transform:translateY(calc(var(--u)*.6))}
+.ans.no{opacity:.35;animation:shake .4s}.ans.yes{background:#5fe39c;animation:pop .4s}
+.dots{display:flex;gap:calc(var(--u)*1)}.dots i{width:calc(var(--u)*2.2);height:calc(var(--u)*2.2);border:calc(var(--u)*.4) solid var(--ink);border-radius:50%;background:#fff}.dots i.on{background:var(--gold)}
+.help{position:absolute;top:calc(var(--u)*-1.4);left:calc(var(--u)*-8);background:var(--gold)}.tall .help{top:auto;bottom:calc(var(--u)*-10.8);left:calc(50% - var(--u)*3.8)}.board{z-index:2}
+.ex .kn{height:calc(var(--u)*20);right:max(0px,calc((50% - var(--u)*26)/2 - var(--u)*9));bottom:calc(var(--u)*2)}
+.ex .mo{height:calc(var(--u)*17);left:max(0px,calc((50% - var(--u)*26)/2 - var(--u)*9));bottom:calc(var(--u)*2)}
+.tall .ex .kn{height:calc(var(--u)*22);right:calc(var(--u)*2);bottom:calc(var(--u)*2)}
+.tall .ex .mo{height:calc(var(--u)*18);left:calc(var(--u)*2);bottom:calc(var(--u)*3)}
+.dizzy svg{transform:rotate(-7deg)}
+.stars{position:absolute;left:0;right:0;top:-12%;display:flex;justify-content:center;gap:8%}.stars svg{height:auto;width:16%;transform:none}
+/* battle */
+#battle .mo{height:calc(var(--u)*23);left:max(5%,calc(50% - var(--u)*42));bottom:calc(var(--u)*8)}
+#battle .kn{height:calc(var(--u)*24);right:max(6%,calc(50% - var(--u)*40));bottom:calc(var(--u)*7)}
+.tall #battle .mo{height:calc(var(--u)*25);left:calc(var(--u)*4);bottom:56%}
+.tall #battle .kn{height:calc(var(--u)*25);right:calc(var(--u)*4);bottom:calc(var(--u)*17)}
+#battle .spr{transition:transform .16s ease-in}
+#battle .spr.hit svg{animation:shake .35s}
+#battle .wind svg{animation:wind .3s infinite alternate}
+.hp{background:var(--paper);border:calc(var(--u)*.45) solid var(--ink);border-radius:calc(var(--u)*2);padding:calc(var(--u)*.5) calc(var(--u)*1.3);font-size:calc(var(--u)*2.6);line-height:1.15;z-index:3}
+.hp div{display:flex;gap:calc(var(--u)*.2)}.hp svg{width:calc(var(--u)*2.5);height:calc(var(--u)*2.5)}
+.hp.m{left:calc(var(--u)*1.2);top:calc(var(--u)*10)}.hp.k{right:calc(var(--u)*1.2);top:calc(var(--u)*10)}
+.tall .hp.k{top:auto;bottom:calc(var(--u)*30);left:calc(var(--u)*1.2);right:auto}
+.acts{left:0;right:0;bottom:calc(var(--u)*2);display:flex;justify-content:center;gap:calc(var(--u)*2.5);z-index:4}
+.acts .btn{min-height:calc(var(--u)*10);width:calc(var(--u)*22)}.acts .btn svg{height:calc(var(--u)*6.5);width:calc(var(--u)*6.5)}
+.acts .sh{background:#8fd3ff}.acts .pulse{animation:pulse .35s infinite alternate}
+.bang{position:absolute;left:50%;top:-16%;font-size:calc(var(--u)*9);color:#f2453d;-webkit-text-stroke:calc(var(--u)*1.2) #fff;paint-order:stroke fill;transform:translateX(-50%);line-height:1;z-index:3}
+.bubble{position:absolute;inset:-6% -10%;border-radius:50%;background:#8fd3ff88;border:calc(var(--u)*.6) solid #fff}
+.pow{z-index:4;font-size:calc(var(--u)*6);left:0;right:0;top:34%;pointer-events:none;animation:pop .5s}
+.tall .pow{top:44%}
+/* reward */
+#over{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u)*2.4)}
+#over .veil{position:fixed;inset:0;background:#2f6bff;overflow:hidden}
+#over .veil svg{position:absolute;left:50%;top:50%;width:200vmax;height:200vmax;transform:translate(-50%,-50%)}
+#over>:not(.veil){position:relative}
+#over .t{font-size:calc(var(--u)*6.4);-webkit-text-stroke-width:calc(var(--u)*1.5);padding:0 calc(var(--u)*2)}
+#over .s{font-size:calc(var(--u)*3.8)}
+#over .g{width:calc(var(--u)*19);height:calc(var(--u)*19);animation:pop .6s}#over .g svg{width:100%;height:100%}
+#over .kn{height:calc(var(--u)*23);animation:pop .6s}
+.gems{display:flex;gap:calc(var(--u)*2)}.gems svg{width:calc(var(--u)*7);height:calc(var(--u)*7)}
+.wide #over{gap:calc(var(--u)*1.3)}.wide #over .t{font-size:calc(var(--u)*5.4)}.wide #over .kn{height:calc(var(--u)*18)}.wide .gems svg{width:calc(var(--u)*5.6);height:calc(var(--u)*5.6)}.wide .acts .btn{width:calc(var(--u)*19)}
+@keyframes rise{from{transform:translateY(80%) scale(.3)}}
+@keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.15)}}
+@keyframes shake{25%{transform:translateX(-6%)}50%{transform:translateX(6%)}75%{transform:translateX(-4%)}}
+@keyframes wind{from{transform:scale(1)}to{transform:scale(1.1) rotate(3deg)}}
+@keyframes pulse{to{background:#fff}}
+@keyframes bob{50%{transform:translateY(-3%)}}
+.bob svg{animation:bob 1.6s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="bg" aria-hidden="true"></div>
+<main id="ui"></main>
+<script>
+// Drawings, generated from art.py. Armour colours come from the CSS variables --m1 --m2 --t1 --t2.
+const ART=/*ART*/{};
+</script>
+<script>
+{
+const $=(s,e=document)=>e.querySelector(s),ui=$('#ui'),bgEl=$('#bg');
+const MON=[['בוצי','butzi'],['קוצון','kotzon'],['סלעון','salon'],['להבון','dragon'],['צללון','king']];
+const RANK=[
+  {n:'מתלמד',c:['#d6dff0','#a9b8d6','#2f6bff','#1f4fd0']},
+  {n:'אביר זהב',c:['#ffd45c','#eaa91f','#2f6bff','#1f4fd0']},
+  {n:'אביר היער',c:['#8fe0a0','#4bb06a','#7a4a35','#5a3324']},
+  {n:'אביר הקרח',c:['#b5ecff','#6cc3ea','#7b2ff0','#5a1fc0']},
+  {n:'אביר האש',c:['#ff9d5c','#e8602e','#3b2b52','#281b3b']},
+  {n:'מלך האבירים',c:['#ffe27a','#f0b020','#d62f8a','#a01c66']}];
+const NEED=4,WIND=[2200,1800,1500,1300,1100],GAP=[3400,3000,2700,2400,2100];
+const PHASES=['forest','gate','battle','after'];
+
+// ---- saved progress (this device only)
+const KEY='eyal-knight-1';
+let G={level:1,play:1,phase:'forest',bonus:0,sound:true,done:false};
+try{Object.assign(G,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+if(!(G.level>=1&&G.level<=5))G.level=1;
+if(!(G.play>=1&&G.play<=G.level))G.play=G.level;
+if(!PHASES.includes(G.phase))G.phase='forest';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(G))}catch(e){}};
+
+// ---- sound and speech
+let ac;
+const tone=(f,t=0,d=.15,type='triangle',v=.18,to)=>{
+  if(!G.sound)return;
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();
+    const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.type=type;o.frequency.setValueAtTime(f,s);if(to)o.frequency.exponentialRampToValueAtTime(to,s+d);
+    g.gain.setValueAtTime(v,s);g.gain.exponentialRampToValueAtTime(.001,s+d);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+d)}catch(e){}};
+const snd={tap:()=>tone(520,0,.07),good:()=>[523,659,784].forEach((f,i)=>tone(f,i*.09,.18)),bad:()=>tone(240,0,.25,'sine',.2,150),
+  hit:()=>{tone(300,0,.12,'sawtooth',.16,90);tone(900,0,.05,'square',.06)},ouch:()=>tone(180,0,.3,'sawtooth',.15,70),block:()=>{tone(1200,0,.12,'square',.08);tone(1700,.04,.15,'square',.05)},
+  open:()=>{tone(300,0,.1);tone(450,.08,.12)},win:()=>[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,i*.12,.25))};
+let lastSaid='';
+const voice=()=>{try{return speechSynthesis.getVoices().find(v=>/^(he|iw)/i.test(v.lang))}catch(e){}};
+const speak=t=>{lastSaid=t;if(!G.sound)return;const v=voice();if(!v)return;try{speechSynthesis.cancel();const m=new SpeechSynthesisUtterance(t);m.voice=v;m.lang='he-IL';m.rate=.95;speechSynthesis.speak(m)}catch(e){}};
+voice();
+
+// ---- helpers
+let run=0,redraw=()=>{};
+const later=(f,ms)=>{const r=run;setTimeout(()=>{if(r===run)f()},ms)};
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
+const art=(k,label)=>`<svg viewBox="${ART[k][0]}" ${label?`role="img" aria-label="${label}"`:'aria-hidden="true"'}>${ART[k][1]}</svg>`;
+const colors=r=>{const c=RANK[r].c;return `--m1:${c[0]};--m2:${c[1]};--t1:${c[2]};--t2:${c[3]}`};
+const knight=(pose='idle',cls='',r=rank())=>`<div class="abs spr kn ${cls}" style="${colors(r)}">${art('knight_'+pose)}</div>`;
+const rank=()=>G.done?5:G.level-1;
+const ICON={on:'<path d="M4,13H10L18,6V28L10,21H4Z" fill="#23214a"/><path d="M23,12Q27,17 23,22M27,7Q35,17 27,27"/>',off:'<path d="M4,13H10L18,6V28L10,21H4Z" fill="#23214a"/><path d="M23,12L32,22M32,12L23,22"/>',map:'<path d="M4,8L12,5L22,9L30,6V26L22,29L12,25L4,28ZM12,5V25M22,9V29"/>',bulb:'<path d="M12,24C6,19 6,6 17,5C28,6 28,19 22,24ZM13,29H21"/>',lock:'<path d="M7,16H27V30H7ZM11,16V11Q11,4 17,4T23,11V16"/>',ok:'<path d="M5,18L14,27L30,8"/>'};
+const icon=k=>`<svg viewBox="0 0 34 34" aria-hidden="true" fill="none" stroke="#23214a" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+const hud=n=>`<div id="hud"><div class="pill"><div class="face" style="${colors(rank())}"><svg viewBox="-92 -306 184 184" aria-hidden="true">${ART.knight_idle[1]}</svg></div><div class="who">שלב ${G.play}<small>${RANK[rank()].n}</small></div></div>
+<div class="pill" role="img" aria-label="${n} אבני קסם מתוך 3">${[1,2,3].map(i=>`<div class="gem">${art((i<=n?'gem':'hole')+i)}</div>`).join('')}</div>
+<div class="ibs"><button class="ib" data-do="map" aria-label="למפה">${icon('map')}</button><button class="ib" data-do="sound" aria-label="קול" aria-pressed="${G.sound}">${icon(G.sound?'on':'off')}</button></div></div>`;
+const show=(id,html,cls='')=>{run++;ui.innerHTML=`<div id="${id}" class="${cls}">${html}</div>`};
+const on=(sel,f)=>ui.querySelectorAll(sel).forEach((e,i)=>e.addEventListener('click',()=>f(e,i)));
+const setPhase=p=>{G.phase=p;save()};
+
+// ---- backgrounds, drawn to the exact shape of the screen
+const PAL={day:{s1:'#8fe0f5',s2:'#e4f9d8',far:'#a9dfb8',mid:'#6fc48d',c1:'#3fa65a',c2:'#2b8550',tr:'#7a4a35',g1:'#8fd65a',g2:'#5fb545',p:'#f0d493',b:'#1f6b4a',sun:'#fff8c9'},
+ dusk:{s1:'#6a4bd8',s2:'#ff9f7a',far:'#c5749f',mid:'#8a4c98',c1:'#5b3a8e',c2:'#43296f',tr:'#35205a',g1:'#7d67c4',g2:'#54429a',p:'#c9a3d6',b:'#2b1c56',sun:'#ffe2a0'}};
+const at=(x,y,s,b)=>`<g transform="translate(${x} ${y}) scale(${s})">${b}</g>`;
+const tree=(x,y,s,p)=>at(x,y,s,`<path d="M-22,6C-12,-40 -14,-110 -20,-180H20C14,-110 14,-40 26,6Z" fill="${p.tr}"/><path d="M-4,-90L-52,-140M4,-110L46,-160" stroke="${p.tr}" stroke-width="13"/><path d="M-120,-190C-150,-250 -100,-300 -70,-296C-60,-360 40,-370 60,-306C110,-310 150,-250 116,-200C104,-150 40,-140 0,-160C-40,-136 -106,-146 -120,-190Z" fill="${p.c1}"/><path d="M-60,-170C10,-180 60,-230 62,-304C110,-310 150,-250 116,-200C104,-150 40,-140 0,-160C-20,-150 -40,-150 -60,-170Z" fill="${p.c2}"/>`);
+const pine=(x,y,s,c)=>at(x,y,s,`<path d="M0,-300C16,-250 40,-220 62,-200H36C56,-160 80,-130 100,-112H62C80,-70 110,-40 128,-20H-128C-110,-40 -80,-70 -62,-112H-100C-80,-130 -56,-160 -36,-200H-62C-40,-220 -16,-250 0,-300Z" fill="${c}"/>`);
+const bush=(x,y,s,c)=>at(x,y,s,`<path d="M-150,60C-170,-20 -120,-50 -90,-40C-80,-90 -20,-100 0,-64C30,-104 90,-80 88,-40C130,-50 170,-10 150,60Z" fill="${c}"/>`);
+const size=()=>{const w=innerWidth||360,h=innerHeight||640;return w>h?[Math.round(720*w/h),720]:[620,Math.round(620*h/w)]};
+const forest=(kind)=>{
+  const p=PAL[kind],[W,H]=size(),y=Math.round(H*(W>H?.61:.47)),m=W/2;let o='';
+  o+=`<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.s1}"/><stop offset=".6" stop-color="${p.s2}"/></linearGradient><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.g1}"/><stop offset="1" stop-color="${p.g2}"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#sky)"/>`;
+  o+=`<circle cx="${m}" cy="${y-210}" r="180" fill="${p.sun}" opacity=".35"/><circle cx="${m}" cy="${y-210}" r="105" fill="${p.sun}" opacity=".7"/>`;
+  o+=`<path d="M0,${y-80}Q${W*.15},${y-190} ${W*.35},${y-130}T${W*.7},${y-150}T${W},${y-160}V${y+90}H0Z" fill="${p.far}"/>`;
+  for(let x=-20,i=0;x<W+60;x+=92,i++)o+=pine(x,y+30,.62+(i*37%30)/100,p.mid);
+  o+=`<path d="M0,${y+12}Q${W*.25},${y-26} ${m},${y}T${W},${y}V${H}H0Z" fill="url(#gr)"/><path d="M${m-40},${y-4}C${m+20},${y+(H-y)*.25} ${m-220},${y+(H-y)*.4} ${m-300},${H}H${m+300}C${m+230},${y+(H-y)*.45} ${m+60},${y+(H-y)*.3} ${m+20},${y-4}Z" fill="${p.p}"/>`;
+  [[.055,60,1.15],[.21,30,.8],[.79,30,.8],[.945,70,1.2]].forEach(([x,d,s],i)=>{if(W>H||i%3===0)o+=tree(W>H?W*x:(i?W-20:20),y+d,s*(W>H?1:.9),p)});
+  for(let i=0;i<22;i++){const x=(i*263+40)%W,t=y+50+(i*97)%(H-y-60);o+=`<path d="M${x-9},${t}l-4,-15 10,8 3,-15 5,15 9,-7 -5,14Z" fill="${p.c2}" opacity=".6"/>`}
+  o+=bush(30,H-8,.95,p.b)+bush(W-30,H-6,1.05,p.b);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${o}</svg>`};
+const mapBg=()=>{
+  const [W,H]=size(),wide=W>H,C=['#6cc152','#c8dd62','#b9b7d8','#7d4a63','#e8709a'];let o=`<rect width="${W}" height="${H}" fill="${C[0]}"/>`;
+  const top=wide?0:H*.12,len=wide?W:H-top;
+  for(let i=1;i<5;i++)o+=wide?(x=>`<path d="M0,0H${x}C${x-50},${H*.3} ${x+50},${H*.6} ${x-15},${H}H0Z" fill="${C[i]}"/>`)(W*(1-i/5)):(y=>`<path d="M0,0V${y}C${W*.3},${y-40} ${W*.6},${y+40} ${W},${y-10}V0Z" fill="${C[i]}"/>`)(top+len*(1-i/5));
+  const pt=NODES.map(n=>wide?[n[0]/100*W,n[1]/100*H]:[n[2]/100*W,n[3]/100*H]);
+  o+=`<path d="M${pt.map(p=>p.map(Math.round)).join('L')}" fill="none" stroke="#fffaf0" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 30"/>`;
+  const deco=[(x,y)=>tree(x,y,.42,PAL.day),(x,y)=>at(x,y,1.1,'<path d="M-10,0V-20H-26V-44H-16V-30H-10V-62H10V-24H18V-40H28V-14H10V0Z" fill="#2fae8f"/>'),(x,y)=>at(x,y,.9,'<path d="M-70,0L-20,-80L6,-50L24,-74L76,0Z" fill="#8f8dbb"/><path d="M6,-50L24,-74L76,0H30Z" fill="#6f6da0"/>'),(x,y)=>at(x,y,.75,'<path d="M-105,0L-30,-140H30L105,0Z" fill="#53304a"/><path d="M-30,-140H30L42,-104L16,-118L0,-78L-16,-114L-40,-106Z" fill="#ff7a35"/>'),(x,y)=>at(x,y,.9,'<path d="M-46,0V-72H-32V-58H-18V-106L0,-142L18,-106V-58H32V-72H46V0Z" fill="#a83a6c"/>')];
+  pt.forEach((p,i)=>{if(wide){o+=deco[i](p[0]-W*.045,H*.3)+deco[i](p[0]+W*.045,H*.97)}else{const s=p[0]<W/2?1:-1;o+=deco[i](W/2+s*W*.36,p[1]+45)}});
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${o}</svg>`};
+const paint=f=>{redraw=()=>{bgEl.innerHTML=f()};redraw()};
+const fit=()=>{const w=ui.clientWidth,h=ui.clientHeight,wide=w>h;document.body.className=wide?'wide':'tall';document.documentElement.style.setProperty('--u',(wide?Math.min(w/90,h/50):Math.min(w/50,h/85)).toFixed(3)+'px');redraw()};
+
+// ---- screens
+const NODES=[[90,60,64,89],[70,50,32,73],[50,60,64,57],[30,50,32,41],[10,60,64,25]];
+const title=()=>{
+  const going=G.level>1||G.phase!=='forest'||G.done;
+  show('title',`<h1 class="abs out big">אייל האביר</h1><div class="abs spr mo bob">${art('butzi')}</div>${knight('happy')}
+  <button class="abs btn go" data-do="go">${going?'ממשיכים!':'יוצאים להרפתקה'}</button>${going?'<button class="abs btn soft new" data-do="new">משחק חדש</button>':''}`);
+  paint(()=>forest('day'));
+  on('[data-do=go]',()=>{snd.good();map()});
+  let sure=false;on('[data-do=new]',e=>{if(!sure){sure=true;e.textContent='בטוח? נוגעים שוב';return}Object.assign(G,{level:1,play:1,phase:'forest',bonus:0,done:false});save();map()})};
+const wireHud=()=>{on('#hud [data-do=map]',()=>{snd.tap();map()});on('#hud [data-do=sound]',e=>{G.sound=!G.sound;save();if(!G.sound)try{speechSynthesis.cancel()}catch(x){}e.innerHTML=icon(G.sound?'on':'off');e.setAttribute('aria-pressed',G.sound);if(G.sound){snd.tap();speak(lastSaid)}})};
+const stones=()=>({forest:0,gate:1,battle:2,after:2})[G.phase];
+const map=()=>{
+  show('map',hud(stones())+NODES.map((n,i)=>{const l=i+1,c=l>G.level?'locked':l===G.play?'now':'';
+    return `<button class="abs node ${c}" style="--lx:${n[0]}%;--ly:${n[1]}%;--px:${n[2]}%;--py:${n[3]}%" aria-label="שלב ${l}, חיבור עד ${l*10}${c==='locked'?', נעול':''}">${l===G.play?`<div class="me spr" style="${colors(rank())}">${art('knight_idle')}</div>`:''}<div class="spr ${l===G.play?'bob':''}">${art(MON[i][1])}</div><div class="lab">שלב ${l}${c==='locked'?icon('lock'):l<G.level||G.done?icon('ok'):''}</div></button>`}).join(''));
+  paint(mapBg);wireHud();speak('שלב '+G.play+'. נוגעים במפלצת ויוצאים לדרך!');
+  on('.node',(e,i)=>{const l=i+1;if(l>G.level){snd.bad();speak('השלב הזה עוד נעול');return}snd.good();if(l!==G.play){G.play=l;G.bonus=0;setPhase('forest')}enter()})};
+const enter=()=>({forest:chests,gate:()=>exercise('gate'),battle,after:()=>exercise('after')})[G.phase]();
+
+const reward=(n,next)=>{
+  run++;snd.win();const t='מצאת את אבן הקסם '+n+'!';
+  ui.insertAdjacentHTML('beforeend',`<div id="over"><div class="veil">${art('rays')}</div><div class="out t">${t}</div><div class="g">${art('gem'+n)}</div><button class="btn" data-do="next">הלאה</button></div>`);
+  speak(t);on('[data-do=next]',()=>{snd.tap();next()})};
+
+const chests=()=>{
+  G.bonus=0;const loot=shuffle(['gem1','heart','heart','frog']);if(loot[0]==='gem1'){loot[0]=loot[3];loot[3]='gem1'}
+  let left=4,found=false;
+  show('forest',hud(0)+`<div class="abs out say">פותחים את התיבות!</div><div class="abs chests">${loot.map((_,i)=>`<button class="chest" aria-label="תיבה ${i+1}">${art('chest')}</button>`).join('')}</div>${knight('idle','bob')}`);
+  paint(()=>forest('day'));wireHud();speak('פותחים את התיבות ומחפשים את אבן הקסם!');
+  on('.chest',(e,i)=>{if(e.dataset.open)return;e.dataset.open=1;left--;snd.open();
+    e.innerHTML=art('chest_open')+`<div class="loot">${art(loot[i])}</div>`;const s=$('.say');
+    if(loot[i]==='heart'){G.bonus++;s.textContent='לב נוסף לקרב!';speak('מצאת לב נוסף לקרב!')}
+    else if(loot[i]==='frog'){s.textContent='קוואק! צפרדע!';speak('קוואק! צפרדע!')}
+    else{found=true;s.textContent='אבן הקסם!'}
+    if(found&&!left||found&&loot[i]==='gem1')later(()=>{if(!left){fin()}else if(!$('.go')){ui.firstElementChild.insertAdjacentHTML('beforeend','<button class="abs btn go">הלאה</button>');on('.go',fin)}},900)});
+  const fin=()=>{setPhase('gate');reward(1,()=>exercise('gate'))}};
+
+const make=(l,old)=>{let a,b;do{
+    if(l===1){const s=rnd(3,10);a=rnd(1,s-1);b=s-a}
+    else{const max=l*10,s=rnd(max-(l===2?11:14),max);b=rnd(2,Math.min(s-2,[0,0,10,10,12,20][l]));a=s-b;if(l===2&&Math.random()<.5)[a,b]=[b,a]}
+  }while(old===a+'+'+b);
+  const s=a+b,w=shuffle([s-1,s+1,s+2,s-2].concat(s>12?[s-10,s+10]:[]).filter(x=>x>0&&x<=60)).slice(0,2);
+  return{a,b,s,opts:shuffle([s,...w])}};
+const tens=(n,c)=>{let o='';for(let k=n;k>0;k-=10)o+=`<div class="ten">${'<i></i>'.repeat(Math.min(10,k))}</div>`;return`<div class="grp ${c}">${o}</div>`};
+const exercise=where=>{
+  const l=G.play,after=where==='after';let ok=0,q,busy=false;
+  setPhase(where);
+  const m=MON[l-1];
+  show(where,hud(after?2:1)+`<div class="abs board"><button class="ib help" aria-label="עזרה בספירה">${icon('bulb')}</button><div class="sum" aria-live="polite"></div><div class="hint"></div><div class="answers"></div><div class="dots"></div></div>${after?`<div class="abs spr mo dizzy">${art(m[1]==='butzi'?'butzi_dizzy':m[1])}<div class="stars">${art('star').repeat(3)}</div></div>`:''}${knight('idle')}`,'ex');
+  paint(()=>forest(after?'dusk':'day'));wireHud();
+  const hint=()=>{const n=q.a+q.b,h=$('.hint');h.style.setProperty('--a',`calc(var(--u)*${n>30?1.35:n>20?1.6:n>10?1.9:2.9})`);h.innerHTML=tens(q.a,'a')+tens(q.b,'b')};
+  const next=()=>{q=make(l,q&&q.a+'+'+q.b);busy=false;
+    $('.sum').textContent=`${q.a} + ${q.b} = ?`;$('.hint').innerHTML='';if(l===1)hint();
+    $('.dots').innerHTML=Array.from({length:NEED},(_,i)=>`<i class="${i<ok?'on':''}"></i>`).join('');
+    $('.answers').innerHTML=q.opts.map(x=>`<button class="ans">${x}</button>`).join('');
+    speak((ok?'':after?'ניצחת! עכשיו פותרים. ':'פותרים תרגילים ופותחים את השער. ')+`כמה זה ${q.a} ועוד ${q.b}?`);
+    on('.ans',(e,i)=>{if(busy||e.classList.contains('no'))return;
+      if(q.opts[i]===q.s){busy=true;ok++;e.classList.add('yes');snd.good();$('.sum').textContent=`${q.a} + ${q.b} = ${q.s}`;$('.dots').children[ok-1].className='on';speak(shuffle(['כל הכבוד!','נכון!','מצוין!'])[0]);
+        later(()=>{if(ok<NEED)next();else if(after)levelUp();else{setPhase('battle');reward(2,battle)}},1200)}
+      else{e.classList.add('no');snd.bad();hint();speak('כמעט! אפשר לספור את העיגולים')}})};
+  on('.help',()=>{snd.tap();hint();speak(`כמה זה ${q.a} ועוד ${q.b}?`)});next()};
+
+const hearts=(n,of)=>Array.from({length:of},(_,i)=>art(i<n?'heart':'heart0')).join('');
+const battle=()=>{
+  setPhase('battle');const l=G.play,m=MON[l-1],MH=4+l,KH=4+(G.bonus||0);let mh=MH,kh=KH,cool=false,shield=false,over=false;
+  show('battle',hud(2)+`<div class="abs hp m">${m[0]}<div class="mh"></div></div><div class="abs hp k">אייל<div class="kh"></div></div><div class="abs spr mo">${art(m[1],m[0])}</div>${knight('idle')}
+  <div class="abs acts"><button class="btn sw">${art('sword')}<span>חרב</span></button><button class="btn sh">${art('shield')}<span>מגן</span></button></div>`);
+  paint(()=>forest('dusk'));wireHud();speak(`קרב נגד ${m[0]}! מכים עם החרב. כשיש סימן קריאה, לוחצים על המגן!`);
+  const mo=$('.mo'),kn=$('.kn'),shB=$('.sh');
+  const hp=()=>{$('.mh').innerHTML=hearts(mh,MH);$('.kh').innerHTML=hearts(kh,KH)};hp();
+  const pow=t=>{$('.pow')?.remove();ui.firstElementChild.insertAdjacentHTML('beforeend',`<div class="abs out pow">${t}</div>`);later(()=>$('.pow')?.remove(),700)};
+  const toward=(a,b,k)=>{const p=a.getBoundingClientRect(),q=b.getBoundingClientRect();a.style.transform=`translate(${((q.left+q.width/2)-(p.left+p.width/2))*k}px,${((q.top+q.height/2)-(p.top+p.height/2))*k}px)`};
+  const jolt=e=>{e.classList.remove('hit');void e.offsetWidth;e.classList.add('hit')};
+  const pose=p=>{kn.querySelector('svg').outerHTML=art('knight_'+p)};
+  on('.sw',()=>{if(cool||over||shield)return;cool=true;pose('strike');toward(kn,mo,.45);
+    later(()=>{mh--;hp();jolt(mo);snd.hit();if(mh<=0){win();return}pow(shuffle(['בום!','טראח!','פגיעה!'])[0])},170);
+    later(()=>{kn.style.transform='';if(!over)pose('idle')},360);later(()=>cool=false,560)});
+  on('.sh',()=>{if(cool||over||shield)return;shield=true;snd.tap();kn.insertAdjacentHTML('beforeend','<div class="bubble"></div>');later(()=>{shield=false;kn.querySelector('.bubble')?.remove()},1000)});
+  const calm=()=>{mo.classList.remove('wind');mo.querySelector('.bang')?.remove();shB.classList.remove('pulse')};
+  const win=()=>{over=true;calm();mo.classList.add('dizzy');pose('happy');snd.win();pow('ניצחון!');speak('ניצחת את '+m[0]+'!');later(()=>exercise('after'),1900)};
+  const attack=()=>{if(over)return;mo.classList.add('wind');mo.insertAdjacentHTML('beforeend','<div class="bang">!</div>');shB.classList.add('pulse');tone(220,0,.3,'sawtooth',.07,330);
+    later(()=>{if(over)return;calm();toward(mo,kn,.45);
+      later(()=>{if(over)return;if(shield){snd.block();pow('חסמת!')}else{kh--;hp();jolt(kn);snd.ouch();if(kh<=0){lose();return}pow('אאוץ!')}},170);
+      later(()=>mo.style.transform='',400);later(attack,GAP[l-1])},WIND[l-1])};
+  const lose=()=>{over=true;run++;speak('כמעט! מנסים שוב?');ui.insertAdjacentHTML('beforeend',`<div id="over"><div class="veil">${art('rays')}</div><div class="out t">כמעט ניצחת!</div><div class="spr kn" style="${colors(rank())}">${art('knight_idle')}</div><button class="btn" data-do="again">מנסים שוב</button></div>`);on('[data-do=again]',battle)};
+  later(attack,GAP[l-1])};
+
+const levelUp=()=>{
+  const l=G.play,last=l===5,first=l===G.level&&!G.done;
+  if(first){if(last)G.done=true;else G.level++}
+  G.play=last?5:Math.min(l+1,G.level);G.bonus=0;setPhase('forest');
+  show('up','');redraw();snd.win();
+  const t=last?'ניצחת את כל המפלצות!':`עלית לשלב ${l+1}!`,s=first||last?'הדרגה החדשה: '+RANK[rank()].n:'כל הכבוד!';
+  ui.insertAdjacentHTML('beforeend',`<div id="over"><div class="veil">${art('rays')}</div><div class="out big t">${t}</div><div class="spr kn" style="${colors(rank())}">${art('knight_happy')}</div><div class="gems">${[1,2,3].map(i=>art('gem'+i)).join('')}</div><div class="out s">${s}</div><button class="btn" data-do="next">למפה</button></div>`);
+  speak(t+' '+s);on('[data-do=next]',()=>{snd.tap();map()})};
+
+title();fit();
+const ro=new ResizeObserver(fit);ro.observe(ui);
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)try{speechSynthesis.cancel()}catch(e){}});
+}
+</script>
+</body>
+</html>

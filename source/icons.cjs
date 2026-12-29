@@ -1,0 +1,1 @@
+const {chromium}=require('/opt/node22/lib/node_modules/playwright');(async()=>{const b=await chromium.launch();for(const n of [180,192,512]){const p=await b.newPage({viewport:{width:512,height:512},deviceScaleFactor:n/512});await p.goto('file:///home/user/game/icon.svg.html');await p.screenshot({path:`pwa/icon-${n}.png`})}await b.close()})()
